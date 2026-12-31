@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Happy birthday</title>
+<style>
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 38%,#2c0d28,#0b0614 60%) #0b0614;overflow:hidden}
+canvas{position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100dvh;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Pink rose bouquet with a birthday message"></canvas>
+<canvas id="d" style="pointer-events:none"></canvas>
+<script>
+// ---- Change your words here ----
+const LINE1 = "Happy Birthday";
+const LINE2 = "your cookie";
+// --------------------------------
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const W = 720, H = 1280, TAU = Math.PI * 2;
+let scale = 1, ox = 0, oy = 0;
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  cv.width = innerWidth * d; cv.height = innerHeight * d;
+  scale = Math.min(cv.width / W, cv.height / H);
+  ox = (cv.width - W * scale) / 2; oy = (cv.height - H * scale) / 2;
+}
+addEventListener("resize", resize); resize();
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = v => Math.max(0, Math.min(1, v));
+const ease = v => 1 - Math.pow(1 - clamp(v), 3);
+const dots = [];
+function add(x, y, z, color, size, delay) {
+  dots.push({x, y, z, color, size, delay, a: rnd(0, TAU), r: rnd(120, 520), h: rnd(200, 700)});
+}
+
+// Roses: overlapping curved petals, dark at the base and pale at the edge
+function rose(cx, cy, cz, R, delay) {
+  const N = 26;
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1), angle = i * 2.39996;
+    const rad = R * (0.12 + 0.88 * k), span = 1.9 - 0.7 * k;
+    for (let u = 0; u <= 1.001; u += 1 / (5 + k * 7)) {
+      for (let v = -1; v <= 1.001; v += 2 / (9 + k * 15)) {
+        const th = angle + v * span / 2;
+        const rr = rad * (0.35 + 0.65 * u) * (1 - 0.12 * v * v);
+        const lift = R * (0.75 - 0.6 * k) * u - R * 0.18 * v * v * u;
+        const light = 22 + 36 * u + (u > 0.93 ? 20 : 0) - Math.abs(v) * 6 + (i % 2) * 7;
+        const lz = Math.sin(th) * rr, C = Math.cos(0.95), S = Math.sin(0.95);   // tilt the bloom toward the viewer
+        add(cx + Math.cos(th) * rr, cy - lift * C + lz * S, cz + lift * S + lz * C,
+            `hsl(${338 - u * 6} 82% ${light}%)`, 3.1, delay + k * 0.5 + rnd(0, 0.3));
+      }
+    }
+  }
+}
+const heads = [
+  [0,-250,70,92], [-125,-215,25,76], [128,-220,20,78], [-68,-335,-20,72],
+  [78,-330,-30,70], [-175,-112,-10,62], [172,-118,-15,64], [-60,-135,95,68], [70,-130,90,66]
+];
+heads.forEach(([x, y, z, R], i) => rose(x, y, z, R, 0.8 + i * 0.2));
+
+// Stems
+heads.forEach(([x, y, z]) => {
+  for (let t = 0; t < 1; t += 0.008)
+    add(x * (1 - t) + rnd(-4, 4), (y + 30) * (1 - t) + 130 * t, z * (1 - t), "#2f7d5b", 2.8, t * 0.2);
+});
+// Leaves
+for (let i = 0; i < 60; i++) {
+  const th = rnd(0, TAU), rad = rnd(90, 215);
+  const bx = Math.cos(th) * rad, by = -215 + Math.sin(th) * rad * 0.72, bz = rnd(-80, 30);
+  const dir = Math.atan2(by + 180, bx);
+  for (let n = 0; n < 90; n++) {
+    const u = Math.random(), v = rnd(-1, 1) * Math.sin(u * Math.PI) * 17;
+    add(bx + Math.cos(dir) * u * 70 - Math.sin(dir) * v, by + Math.sin(dir) * u * 70 + Math.cos(dir) * v,
+        bz, `hsl(${rnd(145, 165)} 42% ${rnd(18, 36)}%)`, 2.6, rnd(0.3, 1));
+  }
+}
+// Paper wrap: a cone with a gold top edge
+for (let n = 0; n < 5200; n++) {
+  const t = Math.random(), th = rnd(0, TAU), edge = n < 700;
+  const tt = edge ? 0 : t;
+  const rad = 190 * (1 - tt) + 36 * tt;
+  const top = -95 + 45 * Math.sin(th) + 22 * Math.sin(th * 5);
+  const front = Math.sin(th) > 0;
+  add(Math.cos(th) * rad, top * (1 - tt) + 235 * tt, Math.sin(th) * rad * 0.7,
+      edge ? "#e9c7b4" : `hsl(268 32% ${front ? rnd(48, 66) : rnd(22, 34)}%)`, 2.7, rnd(0, 0.8));
+}
+// Satin ribbon bow: two full loops, two tails with a V cut, and a knot
+function satin(point, width, delay, cut) {
+  for (let t = 0; t <= 1; t += 0.006) {
+    const [x, y, z] = point(t), [x2, y2] = point(Math.min(1, t + 0.01)), [x1, y1] = point(Math.max(0, t - 0.01));
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+    for (let v = -1; v <= 1.001; v += 0.09) {
+      if (cut && t > 1 - 0.14 * (1 - Math.abs(v))) continue;
+      const w = width(t) * v / 2;
+      const shine = 52 + 24 * Math.sin(t * 7 + v * 1.3) - 12 * Math.abs(v) + (Math.abs(v) > 0.9 ? 22 : 0);
+      add(x + nx * w, y + ny * w, z + 7 * Math.cos(v * 1.5), `hsl(350 45% ${Math.min(95, shine + 18)}%)`, 3.4, delay + t * 0.5);
+    }
+  }
+}
+for (const side of [-1, 1]) {
+  satin(t => {                                             // loop
+    const a = t * Math.PI, r = Math.sin(a), b = (t - 0.5) * 2;
+    return [side * 72 * r, 150 - 8 * r + 23 * b * Math.pow(r, 0.6), 100 + 12 * r];
+  }, t => 7 + 11 * Math.sin(t * Math.PI), 2.4, false);
+  satin(t => [side * (4 + 40 * t + 6 * Math.sin(t * 5)), 154 + 82 * t, 102], t => 9 + 8 * t, 2.8, true);
+}
+for (let y = -13; y <= 13; y += 2.6)                       // knot
+  for (let x = -14; x <= 14; x += 2.6)
+    if ((x / 14) ** 2 + (y / 13) ** 2 <= 1)
+      add(x, 150 + y, 122 - (x * x + y * y) / 20, `hsl(350 45% ${84 - x * 0.3 - y * 0.4}%)`, 3.8, 3.2);
+
+// Rose petals: a heart behind the bouquet and a few gently falling
+const heartPetals = Array.from({length: 44}, (_, i) => {
+  const a = i / 44 * TAU;
+  return {x: 360 + 21.5 * 16 * Math.sin(a) ** 3,
+          y: 545 - 26 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)),
+          rot: a + rnd(-0.5, 0.5), s: rnd(13, 19), p: rnd(0, TAU),
+          delay: 0.4 + Math.min(i, 44 - i) * 0.13};
+});
+const falling = Array.from({length: 10}, (_, i) => ({
+  x: (i % 2 ? rnd(20, 170) : rnd(550, 700)), y: i * 150, s: rnd(8, 13), v: rnd(28, 45), p: rnd(0, TAU)
+}));
+function petal(x, y, s, rot, alpha) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = alpha;
+  const fill = g.createLinearGradient(0, -s, 0, s);
+  fill.addColorStop(0, "#ff86ad"); fill.addColorStop(1, "#a50f48");
+  g.fillStyle = fill; g.beginPath(); g.moveTo(0, s);
+  g.bezierCurveTo(-s * 1.3, s * 0.1, -s * 0.9, -s * 1.2, 0, -s * 0.65);
+  g.bezierCurveTo(s * 0.9, -s * 1.2, s * 1.3, s * 0.1, 0, s);
+  g.fill(); g.restore();
+}
+function heart(x, y, s) {
+  g.beginPath(); g.moveTo(x, y + s);
+  g.bezierCurveTo(x - s * 2, y - s * 0.3, x - s * 0.8, y - s * 1.6, x, y - s * 0.5);
+  g.bezierCurveTo(x + s * 0.8, y - s * 1.6, x + s * 2, y - s * 0.3, x, y + s);
+  g.fill();
+}
+function fadeText(text, y, age, font, color) {
+  const k = ease(age / 1.2);
+  if (k <= 0) return;
+  g.font = font; g.textAlign = "center"; g.fillStyle = color; g.globalAlpha = k;
+  g.shadowColor = "#ff6fa0"; g.shadowBlur = 22;
+  g.fillText(text, 360, y + (1 - k) * 20);
+  g.shadowBlur = 0; g.globalAlpha = 1;
+}
+
+// Dots are drawn by the graphics chip, so motion stays smooth on phones
+const dc = document.getElementById("d"), gl = dc.getContext("webgl", {alpha: true, antialias: true});
+function shader(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, `
+  precision highp float;
+  attribute vec3 pos, col; attribute vec4 m; attribute float size;
+  uniform float t, scale; uniform vec2 off, res; varying vec3 vc; varying float va;
+  void main() {
+    float k = clamp((t - m.x) / 2.6, 0.0, 1.0);
+    float p = k * k * k * (k * (k * 6.0 - 15.0) + 10.0);      // soft start and soft stop
+    float q = 1.0 - p, sw = m.y + q * 2.0;
+    vec3 v = pos * (0.9 + 0.1 * p) + vec3(cos(sw) * m.z * 0.05, 30.0 + m.w * 0.05, 0.0) * q;
+    float a = sin(t * 0.4) * 0.16, c = cos(a), s = sin(a);
+    float x = v.x * c - v.z * s, z = v.x * s + v.z * c, f = 900.0 / (900.0 - z);
+    vec2 px = off + scale * vec2(360.0 + x * f * 1.0, 590.0 + v.y * f * 1.0);
+    gl_Position = vec4(px.x / res.x * 2.0 - 1.0, 1.0 - px.y / res.y * 2.0, -z / 1000.0, 1.0);
+    gl_PointSize = max(1.0, size * f * scale * 1.12);
+    vc = col; va = smoothstep(0.0, 1.0, k);
+  }`));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `
+  precision mediump float; varying vec3 vc; varying float va;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float a = va * (1.0 - smoothstep(0.34, 0.5, d));
+    if (a < 0.02) discard;
+    gl_FragColor = vec4(vc * a, a);
+  }`));
+gl.linkProgram(prog); gl.useProgram(prog);
+
+// read each CSS colour once, then upload all dots one time
+const px = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+const cache = {};
+const rgb = c => cache[c] || (px.fillStyle = c, px.fillRect(0, 0, 1, 1),
+  cache[c] = [...px.getImageData(0, 0, 1, 1).data].slice(0, 3).map(n => n / 255));
+dots.sort((a, b) => a.z - b.z);
+const data = new Float32Array(dots.flatMap(d => [d.x, d.y, d.z, ...rgb(d.color), d.delay, d.a, d.r, d.h, d.size]));
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+[["pos", 3, 0], ["col", 3, 3], ["m", 4, 6], ["size", 1, 10]].forEach(([name, n, at]) => {
+  const i = gl.getAttribLocation(prog, name);
+  gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at * 4);
+});
+gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+const U = n => gl.getUniformLocation(prog, n);
+const uT = U("t"), uS = U("scale"), uO = U("off"), uR = U("res");
+
+let start = null;
+cv.addEventListener("pointerdown", () => start = null);   // tap to replay
+
+function frame(now) {
+  if (start === null) start = now;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const t = still ? 20 : (now - start) / 1000;
+  if (dc.width !== cv.width || dc.height !== cv.height) { dc.width = cv.width; dc.height = cv.height; }
+
+  // back layer: background and floating hearts
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.setTransform(scale, 0, 0, scale, ox, oy);
+  for (const d of heartPetals) {
+    const k = ease((t - d.delay) / 1.6);
+    petal(d.x + Math.sin(t * 0.8 + d.p) * 3, d.y + (1 - k) * 40 + Math.cos(t * 0.7 + d.p) * 3,
+          d.s, d.rot + (1 - k) * 1.5 + Math.sin(t * 0.6 + d.p) * 0.12, 0.85 * k);
+  }
+  for (const d of falling) {
+    const y = (d.y + t * d.v) % 1340 - 30;
+    petal(d.x + Math.sin(t * 0.7 + d.p) * 25, y, d.s, t * 0.6 + d.p, 0.5 * clamp(t - 1));
+  }
+  g.globalAlpha = 1;
+
+  gl.viewport(0, 0, dc.width, dc.height);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.uniform1f(uT, t); gl.uniform1f(uS, scale);
+  gl.uniform2f(uO, ox, oy); gl.uniform2f(uR, dc.width, dc.height);
+  gl.drawArrays(gl.POINTS, 0, dots.length);
+
+  fadeText(LINE1, 1050, t - 5.2, "italic 700 68px Georgia, serif", "#ffe3ee");
+  const k = ease((t - 6.4) / 1.2);
+  if (k > 0) {
+    g.font = "italic 700 52px Georgia, serif";
+    const w = g.measureText(LINE2).width + 96, y = 1140 + (1 - k) * 20;
+    const fill = g.createLinearGradient(360 - w / 2, 0, 360 + w / 2, 0);
+    fill.addColorStop(0, "#d81b60"); fill.addColorStop(0.5, "#ff5c93"); fill.addColorStop(1, "#d81b60");
+    g.globalAlpha = k; g.fillStyle = fill; g.shadowColor = "#ff4f8b"; g.shadowBlur = 40 + 8 * Math.sin(t * 2);
+    g.beginPath(); g.roundRect ? g.roundRect(360 - w / 2, y - 44, w, 88, 44) : g.rect(360 - w / 2, y - 44, w, 88); g.fill();
+    g.shadowBlur = 0; g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(LINE2, 360, y); g.textBaseline = "alphabetic"; g.globalAlpha = 1;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
